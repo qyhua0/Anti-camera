@@ -43,8 +43,8 @@ namespace WinDisplay
             root = new TableLayoutPanel();
             header = new PageHeader();
             body = new TableLayoutPanel();
-            leftCol = new TableLayoutPanel();
-            rightCol = new TableLayoutPanel();
+            leftCol = new ScrollColumn();
+            rightCol = new ScrollColumn();
             cardBright = new CardPanel();
             brightBody = new TableLayoutPanel();
             brightStats = new FlowLayoutPanel();
@@ -146,7 +146,7 @@ namespace WinDisplay
             leftCol.ColumnCount = 1;
             leftCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             leftCol.Dock = DockStyle.Fill;
-            // 滚动条只吃这一列的宽度，列宽本身不变，不会出现滚动条出现后右边被切掉
+            // ScrollColumn 会在纵向滚动条出现后把列宽钉到可见宽度，右边不会被切掉
             leftCol.AutoScroll = true;
             leftCol.Name = "leftCol";
             leftCol.RowCount = 2;
@@ -156,6 +156,7 @@ namespace WinDisplay
             //
             // rightCol：挡板卡片。用 Dock=Fill 塞进一个 AutoSize 行，
             // 不用 Anchor——Anchor 在滚动条出现、列宽变窄后不会重新排版，卡片右边会被切掉。
+            // 列容器是 ScrollColumn：基类 TLP 在滚动条出现后不重排 Percent 列（实测溢出 17px），由它钉住列宽。
             //
             rightCol.Controls.Add(cardMask);
             rightCol.ColumnCount = 1;
@@ -509,8 +510,8 @@ namespace WinDisplay
         private StatusPill pillMask;
         private TableLayoutPanel root;
         private TableLayoutPanel body;
-        private TableLayoutPanel leftCol;
-        private TableLayoutPanel rightCol;
+        private ScrollColumn leftCol;
+        private ScrollColumn rightCol;
         private TableLayoutPanel brightBody;
         private TableLayoutPanel maskBody;
         private TableLayoutPanel positionRow;

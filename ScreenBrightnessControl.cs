@@ -29,8 +29,9 @@ namespace WinDisplay
     /// </para>
     /// <para>
     /// 另外两点：修改的是显示设备状态，进程退出时 Windows 会自动还原，但正常关闭仍应主动
-    /// <see cref="ResetBrightness()"/>；且只作用于主显示设备（GetDC(IntPtr.Zero)），
-    /// 与遮罩窗口当前的多屏行为一致。
+    /// <see cref="ResetBrightness()"/>；伽马曲线按适配器生效——主 DC（GetDC(IntPtr.Zero)）之外的
+    /// 其它显示适配器（混合显卡里外接屏挂在独显上的情形）会尽力同曲线跟进（ApplyToOtherAdapters，
+    /// 失败静默），与遮罩窗口（ScreenDimOverlay，逐屏建层）的多屏行为对齐。
     /// </para>
     /// <para>
     /// <b>两级减光</b>：伽马担不到的那段由 <see cref="ScreenDimOverlay"/>（全屏半透明遮罩）接着压，
@@ -59,6 +60,12 @@ namespace WinDisplay
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool EnumDisplayDevices(string? deviceName, int deviceNum, IntPtr displayDevice, int flags);
+
+        [DllImport("gdi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateDC(string lpszDriver, string lpszDevice, string? lpszOutput, IntPtr lpInitData);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteDC(IntPtr hdc);
 
         private const int SM_REMOTESESSION = 0x1000;
 
@@ -248,13 +255,65 @@ namespace WinDisplay
         /// <summary>
         /// 只负责「生成曲线 + 送进驱动」，不碰 DC。
         /// 错误码必须紧跟失败的调用读，后面再调一次别的 SetLastError 的 API 就会被刷掉。
+        /// 主 DC 设成功后，同一条曲线尽力补给其它显示适配器（见 <see cref="ApplyToOtherAdapters"/>）。
         /// </summary>
         private static bool TryApply(IntPtr hdc, int brightness, double exponent, out int lastError)
         {
             RAMP ramp = BuildRamp(brightness, exponent);
             bool ok = SetDeviceGammaRamp(hdc, ref ramp);
             lastError = Marshal.GetLastWin32Error();
+            if (ok)
+            {
+                ApplyToOtherAdapters(ramp);
+            }
             return ok;
+        }
+
+        /// <summary>
+        /// 把同一条伽马曲线尽力应用到主 DC 之外的其它显示适配器（\\.\DISPLAYn）。
+        /// 场景：混合显卡（核显+独显）时 GetDC(IntPtr.Zero) 只覆盖主适配器，
+        /// 挂在另一个 GPU 上的外接屏不会跟着暗。尽力而为：枚举/创建 DC/设置失败都静默跳过，
+        /// 不影响主路径结果；重复设置同一适配器是幂等的，无需去重。
+        /// </summary>
+        private static void ApplyToOtherAdapters(RAMP ramp)
+        {
+            const int Size = 1024;
+            IntPtr buf = Marshal.AllocHGlobal(Size);
+            try
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    Marshal.WriteInt32(buf, Size);
+                    if (!EnumDisplayDevices(null, i, buf, 0)) break;
+
+                    int state = Marshal.ReadInt32(buf, 4 + 64 + 256);   // cb + DeviceName[32字] + DeviceString[128字]
+                    if ((state & 0x1) == 0) continue;                   // 只理 ATTACHED 的适配器
+
+                    // DeviceName 在偏移 4，32 个 wchar（\\.\DISPLAY1 这种）
+                    string? deviceName = Marshal.PtrToStringUni(buf + 4, 32)?.TrimEnd('\0');
+                    if (string.IsNullOrEmpty(deviceName)) continue;
+
+                    IntPtr hdc = CreateDC("DISPLAY", deviceName, null, IntPtr.Zero);
+                    if (hdc == IntPtr.Zero) continue;
+                    try
+                    {
+                        RAMP copy = ramp;   // RAMP 是数组引用语义，SetDeviceGammaRamp 只读不改，共用安全
+                        SetDeviceGammaRamp(hdc, ref copy);
+                    }
+                    finally
+                    {
+                        DeleteDC(hdc);
+                    }
+                }
+            }
+            catch
+            {
+                // 尽力而为：辅助适配器上的任何意外都不该影响主路径
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buf);
+            }
         }
 
         /// <summary>

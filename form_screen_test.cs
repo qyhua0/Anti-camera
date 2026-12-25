@@ -44,7 +44,10 @@ namespace WinDisplay
             TopMost = true; // 置顶
             BackColor = _color1; // 初始背景色
             Opacity = _maxOpacity; // 初始透明度
-            TransparencyKey = BackColor; // 使背景透明，显示底层内容
+            // 注意：这里故意不设 TransparencyKey。原实现 TransparencyKey = BackColor，
+            // 而背景色就是纯黑/纯白——键色等于背景色时整个窗体（含闪烁内容）全部变透明，
+            // 45Hz 黑白对切实际一像素都看不见（只剩底下内容透过点击空洞）。
+            // 闪烁窗的任务是盖住屏幕给摄像头看，必须不透明。
 
             // 初始化定时器
             _timer = new System.Windows.Forms.Timer
@@ -71,7 +74,7 @@ namespace WinDisplay
             return (int)(1000.0 / _baseFlickerFrequencyHz / 2);
         }
 
-        private void Timer_Tick(object sender, EventArgs e)
+        private void Timer_Tick(object? sender, EventArgs e)
         {
             // 更新定时器间隔（随机频率）
             if (_useRandomFlicker)
@@ -81,9 +84,8 @@ namespace WinDisplay
 
             if (_useColorFlicker)
             {
-                // 切换高对比度颜色
+                // 切换高对比度颜色（不设 TransparencyKey，见构造函数里的说明）
                 BackColor = _isHighContrast ? _color1 : _color2;
-                TransparencyKey = BackColor; // 保持透明效果
             }
             else
             {
@@ -122,7 +124,7 @@ namespace WinDisplay
             _timer.Stop();
         }
 
-        private void MainForm_KeyDown(object sender, KeyEventArgs e)
+        private void MainForm_KeyDown(object? sender, KeyEventArgs e)
         {
             // 按 Esc 键退出程序
             if (e.KeyCode == Keys.Escape)

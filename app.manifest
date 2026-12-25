@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="2.0.0.0" name="WinDisplay.app"/>
+
+  <!--
+    requireAdministrator：本程序要干的是系统级活——清 Windows.old/临时目录（SystemCleanerHelper）、
+    netsh 抓包/网络诊断（NpcapNetworkMonitor.RunNetsh）、打开系统工具。
+    不提权的后果都是实测过的：RunNetsh 里 ProcessStartInfo.Verb="runas" 在 UseShellExecute=false
+    时会被系统直接忽略，清理系统目录则静默失败只剩运行时自检提示。
+    与其每个功能各自弹 UAC，不如进程启动时提权一次；状态栏 pillAdmin 的权限显示逻辑保留，
+    作为清单被外部工具改写/兼容模式运行时的兜底。
+  -->
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
+    <security>
+      <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10 / 11 -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+    </application>
+  </compatibility>
+</assembly>

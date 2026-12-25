@@ -27,8 +27,8 @@ namespace WinDisplay.util
         /// </summary>
         public class SystemCleanerHelper
         {
-            private BackgroundWorker scanWorker;
-            private BackgroundWorker cleanWorker;
+            private BackgroundWorker scanWorker = null!;
+            private BackgroundWorker cleanWorker = null!;
             private List<CleanItem> cleanItems;
 
             /// <summary>本次扫描产生的项（引用相等）。清理时只接受这些实例，杜绝凭据不明/过期的列表项</summary>
@@ -482,9 +482,9 @@ namespace WinDisplay.util
         }
 
 
-        private void ScanWorker_DoWork(object sender, DoWorkEventArgs e)
+        private void ScanWorker_DoWork(object? sender, DoWorkEventArgs e)
             {
-                ScanControls controls = (ScanControls)e.Argument;
+                ScanControls controls = (ScanControls)e.Argument!;
                 List<CleanItem> items = new List<CleanItem>();
 
                 // 定义扫描路径
@@ -771,12 +771,12 @@ namespace WinDisplay.util
 
             #region 扫描线程回调
 
-            private void ScanWorker_ProgressChanged(object sender, ProgressChangedEventArgs e)
+            private void ScanWorker_ProgressChanged(object? sender, ProgressChangedEventArgs e)
             {
                 // 进度更新在UI线程中处理
             }
 
-            private void ScanWorker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e)
+            private void ScanWorker_RunWorkerCompleted(object? sender, RunWorkerCompletedEventArgs e)
             {
                 if (e.Error != null)
                 {
@@ -784,7 +784,7 @@ namespace WinDisplay.util
                     return;
                 }
 
-                ScanResult result = (ScanResult)e.Result;
+                ScanResult result = (ScanResult)e.Result!;
                 cleanItems = result.Items;
                 long totalSize = 0;
 
@@ -817,9 +817,9 @@ namespace WinDisplay.util
 
             #region 清理相关方法
 
-            private void CleanWorker_DoWork(object sender, DoWorkEventArgs e)
+            private void CleanWorker_DoWork(object? sender, DoWorkEventArgs e)
             {
-                CleanData data = (CleanData)e.Argument;
+                CleanData data = (CleanData)e.Argument!;
                 int total = data.Items.Count;
                 int current = 0;
                 List<string> failedItems = new List<string>();
@@ -887,7 +887,7 @@ namespace WinDisplay.util
 
                 int deleted = 0, failed = 0;
                 long bytes = 0;
-                string firstError = null;
+                string? firstError = null;
 
                 foreach (string file in EnumerateFiles(item.Path, item.Patterns))
                 {
@@ -987,12 +987,12 @@ namespace WinDisplay.util
                 }
             }
 
-            private void CleanWorker_ProgressChanged(object sender, ProgressChangedEventArgs e)
+            private void CleanWorker_ProgressChanged(object? sender, ProgressChangedEventArgs e)
             {
                 // 进度更新在UI线程中处理
             }
 
-            private void CleanWorker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e)
+            private void CleanWorker_RunWorkerCompleted(object? sender, RunWorkerCompletedEventArgs e)
             {
                 if (e.Error != null)
                 {
@@ -1001,7 +1001,7 @@ namespace WinDisplay.util
                     return;
                 }
 
-                CleanResult result = (CleanResult)e.Result;
+                CleanResult result = (CleanResult)e.Result!;
 
                 // 真实的删除统计，不再无论删没删都弹“全部成功”
                 int deletedFiles = 0, failedFiles = 0;
@@ -1069,8 +1069,8 @@ namespace WinDisplay.util
         /// </summary>
         public class CleanItem
         {
-            public string Name { get; set; }
-            public string Path { get; set; }
+            public string Name { get; set; } = null!;
+            public string Path { get; set; } = null!;
             public long Size { get; set; }
             public int FileCount { get; set; }
 
@@ -1090,10 +1090,10 @@ namespace WinDisplay.util
         /// </summary>
         internal class ScanControls
         {
-            public ListView ListView { get; set; }
-            public ProgressBar ProgressBar { get; set; }
-            public Label StatusLabel { get; set; }
-            public Label TotalSizeLabel { get; set; }
+            public ListView ListView { get; set; } = null!;
+            public ProgressBar ProgressBar { get; set; } = null!;
+            public Label StatusLabel { get; set; } = null!;
+            public Label TotalSizeLabel { get; set; } = null!;
         }
 
         /// <summary>
@@ -1101,8 +1101,8 @@ namespace WinDisplay.util
         /// </summary>
         internal class ScanResult
         {
-            public List<CleanItem> Items { get; set; }
-            public ScanControls Controls { get; set; }
+            public List<CleanItem> Items { get; set; } = null!;
+            public ScanControls Controls { get; set; } = null!;
         }
 
         /// <summary>
@@ -1110,10 +1110,10 @@ namespace WinDisplay.util
         /// </summary>
         internal class CleanData
         {
-            public List<CleanItem> Items { get; set; }
-            public ListView ListView { get; set; }
-            public ProgressBar ProgressBar { get; set; }
-            public Label StatusLabel { get; set; }
+            public List<CleanItem> Items { get; set; } = null!;
+            public ListView ListView { get; set; } = null!;
+            public ProgressBar ProgressBar { get; set; } = null!;
+            public Label StatusLabel { get; set; } = null!;
         }
 
         /// <summary>
@@ -1122,8 +1122,8 @@ namespace WinDisplay.util
         internal class CleanResult
         {
             /// <summary>失败项描述，已带上原因（旧实现只记名字，用户不知道为什么失败）</summary>
-            public List<string> FailedItems { get; set; }
-            public CleanData Controls { get; set; }
+            public List<string> FailedItems { get; set; } = null!;
+            public CleanData Controls { get; set; } = null!;
         }
 
 

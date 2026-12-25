@@ -20,9 +20,6 @@ namespace WinDisplay
         private List<WeakReference<Form>> maskForms = new List<WeakReference<Form>>(); // 管理多个遮挡窗体
         private bool isMaskLocked = false; // 默认不固定
         private const int resizeBorder = 5; // 边框区域宽度
-        private bool isDragging = false;
-        private bool isResizing = false;
-        private Point lastMousePos;
 
         private bool showMaskWin = true; //默认显示遮挡窗体
 
@@ -30,8 +27,6 @@ namespace WinDisplay
         private System.Windows.Forms.Timer? brightnessDebounce;
         private bool gammaNoticeShown;  // 同一句限制提示一次会话只说一次
 
-
-        Form maskForm;
 
         public frm_screen()
         {
@@ -251,11 +246,8 @@ namespace WinDisplay
         {
             Point point = new Point(300 + maskForms.Count * 20, 300 + maskForms.Count * 20); // 偏移避免重叠
 
-            double opacity = 0.5;
-            if (opt_apla1.Value != null)
-            {
-                opacity = (double)(opt_apla1.Value / 10);
-            }
+            // NumericUpDown.Value 是 decimal，永远不为 null（原来的 `!= null` 恒真，CS0472）；透明度范围 0.1–1.0
+            double opacity = (double)(opt_apla1.Value / 10);
 
             var maskForm = new Form
             {
@@ -388,7 +380,7 @@ namespace WinDisplay
             {
 
 
-                if (maskForm.TryGetTarget(out Form form) && !form.IsDisposed)
+                if (maskForm.TryGetTarget(out Form? form) && !form.IsDisposed)
                 {
 
                     if (type == 1)//固定或解锁挡板
@@ -441,54 +433,9 @@ namespace WinDisplay
 
 
 
-        // 鼠标按下事件（开始拖动或调整大小）
-        private void MaskForm_MouseDown(object sender, MouseEventArgs e)
-        {
-            if (!isMaskLocked && e.Button == MouseButtons.Left)
-            {
-                // 判断是否在调整大小区域（边框）
-                bool inResizeArea =
-                    e.X <= resizeBorder || e.X >= maskForm.Width - resizeBorder ||
-                    e.Y <= resizeBorder || e.Y >= maskForm.Height - resizeBorder;
-
-                isResizing = inResizeArea;
-                isDragging = !inResizeArea;
-                lastMousePos = maskForm.PointToScreen(e.Location); // 使用屏幕坐标
-            }
-        }
-
-        // 鼠标移动事件（拖动或调整大小）
-        private void MaskForm_MouseMove(object sender, MouseEventArgs e)
-        {
-            if (!isMaskLocked && e.Button == MouseButtons.Left)
-            {
-                Point currentMousePos = maskForm.PointToScreen(e.Location); // 使用屏幕坐标
-                if (isDragging)
-                {
-                    // 拖动窗体
-                    int deltaX = currentMousePos.X - lastMousePos.X;
-                    int deltaY = currentMousePos.Y - lastMousePos.Y;
-                    maskForm.Location = new Point(maskForm.Location.X + deltaX, maskForm.Location.Y + deltaY);
-                    lastMousePos = currentMousePos;
-                }
-                else if (isResizing)
-                {
-                    // 调整大小
-                    int newWidth = maskForm.Width + (currentMousePos.X - lastMousePos.X);
-                    int newHeight = maskForm.Height + (currentMousePos.Y - lastMousePos.Y);
-                    maskForm.Size = new Size(Math.Max(50, newWidth), Math.Max(50, newHeight));
-                    lastMousePos = currentMousePos;
-                }
-            }
-        }
-
-
-        // 鼠标释放事件
-        private void MaskForm_MouseUp(object sender, MouseEventArgs e)
-        {
-            isDragging = false;
-            isResizing = false;
-        }
+        // 原 MaskForm_MouseDown/Move/Up 三个处理器与 `Form maskForm` 字段、isDragging/isResizing/lastMousePos
+        // 类级字段都是死代码：designer 从未接线（拖动/缩放实际在 CreateMaskForm 的局部事件处理器里，
+        // 用的是局部变量），字段从未赋值（CS0649/CS8618）、处理器解引用必空（CS8602）——已整体删除。
 
 
 
@@ -527,10 +474,25 @@ namespace WinDisplay
             SetWindowLong(hWnd, GWL_EXSTYLE, (exStyle & ~WS_EX_TRANSPARENT) | WS_EX_LAYERED);
         }
 
+        private static bool s_highFreqWarned;   // 光敏提示一次会话只弹一次
+
         private void but_high_frequency_Click(object sender, EventArgs e)
         {
             frm_display_test form2 = new frm_display_test();
             form2.Show();
+
+            // ~45Hz 全屏黑白对切是光敏性癫痫的诱发风险：首次使用时提示一次。
+            // 用非模态气泡（不挡用户操作也不挡自动化），并落日志可追溯。
+            if (!s_highFreqWarned)
+            {
+                s_highFreqWarned = true;
+                string tip = "已开始高频闪烁测试（约 45Hz 黑白对切）：有光敏性癫痫或易因闪光不适者请立即按 Esc 停止。";
+                Program.WriteLog("开始高频闪烁测试（已发光敏提示）", new InvalidOperationException(tip));
+                if (MainForm.Instance != null)
+                {
+                    MainForm.Instance.ShowBalloon("光敏风险提示", tip);
+                }
+            }
         }
 
 
@@ -570,11 +532,11 @@ namespace WinDisplay
 
 
 
-        private void Form1_KeyDown(object sender, KeyEventArgs e)
+        private void Form1_KeyDown(object? sender, KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Delete)
             {
-                Form f = sender as Form;
+                Form? f = sender as Form;
                 if (f != null && !f.IsDisposed)
                 {
                     f.Close(); // 关闭当前窗体
@@ -585,105 +547,83 @@ namespace WinDisplay
 
         private void but_post_left_Click(object sender, EventArgs e)
         {
-
-            if (hasMaskFormByTitle("sub_left"))
+            // 多屏：任何一块屏上已有挡板 → 全部撤掉（开关语义）；否则每块屏的左边缘各盖一条。
+            // 原来只用 Screen.PrimaryScreen，多显示器时侧屏完全没遮（CS8602 也出在 PrimaryScreen 可空上）。
+            if (removeMaskFormsByTitle("sub_left"))
             {
                 return;
             }
-            int screenHeight = Screen.PrimaryScreen.Bounds.Height;
-
-            Size size = new Size(400, screenHeight);
-            Form form = CreateMaskForm(size, "sub_left");
-
-            //重新定位
-            Point point = new Point(Screen.PrimaryScreen.Bounds.Left, Screen.PrimaryScreen.Bounds.Top); // 主屏幕左上角
-            form.Location = point;
-
+            foreach (Screen screen in Screen.AllScreens)
+            {
+                Rectangle bounds = screen.Bounds;
+                Form form = CreateMaskForm(new Size(400, bounds.Height), "sub_left");
+                form.Location = new Point(bounds.Left, bounds.Top);   // 该屏左边缘
+            }
         }
 
-        private bool hasMaskFormByTitle(string title)
+        /// <summary>
+        /// 撤掉指定标题的全部挡板（定位挡板每屏一块，同名可能有多块），找到并移除过返回 true。
+        /// 原来是 Hide()：窗体既不在列表里也没被释放，谁都不会再碰到它，
+        /// 但它连同每秒一次的水印定时器一直活到进程结束——所以这里 Dispose。
+        /// </summary>
+        private bool removeMaskFormsByTitle(string title)
         {
-            //有窗口找到删除
-
-
-            foreach (var maskForm in maskForms)
+            bool found = false;
+            for (int i = maskForms.Count - 1; i >= 0; i--)
             {
-
-
-                if (maskForm.TryGetTarget(out Form form) && !form.IsDisposed)
+                if (maskForms[i].TryGetTarget(out Form? form) && !form.IsDisposed && title.Equals(form.Text))
                 {
-
-                    if (!String.IsNullOrEmpty(form.Text))
-                    {
-                        if (title.Equals(form.Text))
-                        {
-                            // 原来是 Hide()：窗体既不在列表里也没被释放，谁都不会再碰到它，
-                            // 但它连同每秒一次的水印定时器一直活到进程结束
-                            maskForms.Remove(maskForm);
-                            form.Dispose();
-                            return true;
-                        }
-                    }
-
+                    maskForms.RemoveAt(i);
+                    form.Dispose();
+                    found = true;
                 }
-
-
             }
-
-            return false;
+            return found;
         }
 
         private void but_post_up_Click(object sender, EventArgs e)
         {
-
-            if (hasMaskFormByTitle("sub_up"))
+            // 多屏：每块屏的上边缘各盖一条；已有则全部撤掉
+            if (removeMaskFormsByTitle("sub_up"))
             {
                 return;
             }
-            int screenWidth = Screen.PrimaryScreen.Bounds.Width;
-
-            Size size = new Size(screenWidth, 200);
-            Form form = CreateMaskForm(size, "sub_up");
-
-            //重新定位
-            Point point = new Point(Screen.PrimaryScreen.Bounds.Left, Screen.PrimaryScreen.Bounds.Top); // 主屏幕左上角
-            form.Location = point;
-
+            foreach (Screen screen in Screen.AllScreens)
+            {
+                Rectangle bounds = screen.Bounds;
+                Form form = CreateMaskForm(new Size(bounds.Width, 200), "sub_up");
+                form.Location = new Point(bounds.Left, bounds.Top);   // 该屏上边缘
+            }
         }
 
         private void but_post_down_Click(object sender, EventArgs e)
         {
-
-            if (hasMaskFormByTitle("sub_down"))
+            // 多屏：每块屏的下边缘各盖一条；已有则全部撤掉
+            if (removeMaskFormsByTitle("sub_down"))
             {
                 return;
             }
-            int screenWidth = Screen.PrimaryScreen.Bounds.Width;
-
-            Size size = new Size(screenWidth, 200);
-            Form form = CreateMaskForm(size, "sub_down");
-
-            //重新定位
-            Point point = new Point(Screen.PrimaryScreen.Bounds.Left, Screen.PrimaryScreen.Bounds.Bottom - 200); // 主屏幕左上角
-            form.Location = point;
-
+            foreach (Screen screen in Screen.AllScreens)
+            {
+                Rectangle bounds = screen.Bounds;
+                Form form = CreateMaskForm(new Size(bounds.Width, 200), "sub_down");
+                form.Location = new Point(bounds.Left, bounds.Bottom - 200);   // 该屏下边缘
+            }
         }
 
         private void but_post_right_Click(object sender, EventArgs e)
         {
-
-            if (hasMaskFormByTitle("sub_right"))
+            // 多屏：每块屏的右边缘各盖一条；已有则全部撤掉
+            if (removeMaskFormsByTitle("sub_right"))
             {
                 return;
             }
-            int screenHeight = Screen.PrimaryScreen.Bounds.Height;
-
-            Size size = new Size(400, screenHeight);
-            Form form = CreateMaskForm(size, "sub_right");
-
-            //重新定位
-            Point point = new Point(Screen.PrimaryScreen.Bounds.Right - 400, Screen.PrimaryScreen.Bounds.Top); // 主屏幕左上角
-            form.Location = point;
+            foreach (Screen screen in Screen.AllScreens)
+            {
+                Rectangle bounds = screen.Bounds;
+                Form form = CreateMaskForm(new Size(400, bounds.Height), "sub_right");
+                form.Location = new Point(bounds.Right - 400, bounds.Top);   // 该屏右边缘
+            }
         }
 
     }

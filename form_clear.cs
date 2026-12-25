@@ -74,14 +74,14 @@ namespace WinDisplay
         }
 
         /// <summary>「扫描垃圾文件」：异步扫描，进度回 progressBar1 / lblStatus，扫完把可释放总量写 lblTotalSize。</summary>
-        private void BtnScan_Click(object sender, EventArgs e)
+        private void BtnScan_Click(object? sender, EventArgs e)
         {
             // 传入您的控件即可
             cleanerHelper.StartScan(listViewResults, progressBar1, lblStatus, lblTotalSize);
         }
 
         /// <summary>「清理选中项」：只删列表里勾选的行；二次确认与删完后的刷新都在 helper 里。</summary>
-        private void BtnClean_Click(object sender, EventArgs e)
+        private void BtnClean_Click(object? sender, EventArgs e)
         {
             // 传入您的控件即可
             cleanerHelper.StartClean(listViewResults, progressBar1, lblStatus);

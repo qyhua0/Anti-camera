@@ -218,12 +218,20 @@ namespace WinDisplay.Ui
             Size baseSize = base.GetPreferredSize(proposedSize);
             if (proposedSize.Width <= 0) return baseSize;
 
+            // 宽度一律跟随提议宽度（= 容器分给卡片的单元格宽），不能取 max(内容需求, 提议)：
+            // AutoSize=true 的卡片在 AutoSize 行里由 TLP 按首选尺寸摆，取 max 会让卡片把自己
+            // 钉在内容需求宽度上——列宽被钉到视口后（如滚动条吃掉 17px）卡片仍按旧宽拒绝缩小，
+            // 反过来触发横向滚动条锁死（--audit 实测：视口 403 时 cardMask 首选仍是 420）。
+            // 窄下来后内容换行、高度变高，由纵向滚动条兜底。
+            // 高度也必须按提议宽度量（而非控件当前宽度）：否则从宽到窄时内容换行更高，
+            // 高度还按旧宽算，底部会被裁掉。
+            int innerWidth = Math.Max(1, proposedSize.Width - Padding.Horizontal - Margin.Horizontal);
             Rectangle dr = DisplayRectangle;
             int content = 0;
             foreach (Control c in Controls)
             {
                 if (c == _headerAction || !c.Visible) continue;
-                int avail = Math.Max(1, dr.Width - c.Margin.Horizontal);
+                int avail = Math.Max(1, innerWidth - c.Margin.Horizontal);
                 Size pref = c.GetPreferredSize(new Size(avail, 0));
                 content = Math.Max(content, pref.Height + c.Margin.Vertical);
             }
@@ -231,7 +239,7 @@ namespace WinDisplay.Ui
             int height = dr.Top + content + Padding.Bottom;
             // 重写 GetPreferredSize 会绕过框架自动加的 MinimumSize，这里自己兜住
             height = Math.Max(height, MinimumSize.Height);
-            return new Size(Math.Max(baseSize.Width, proposedSize.Width),
+            return new Size(proposedSize.Width,
                             Math.Max(height, HeaderHeight + Padding.Vertical));
         }
 
@@ -999,6 +1007,128 @@ namespace WinDisplay.Ui
             Content.Controls.Add(card, 0, row);
             Content.RowStyles.Add(new RowStyle(stretch ? SizeType.Percent : SizeType.AutoSize, stretch ? 100f : 0f));
             Content.RowCount = row + 1;
+        }
+    }
+
+    /// <summary>
+    /// 可滚动列容器（TableLayoutPanel + AutoScroll）。修补基类的一个排版缺陷：
+    /// 滚动条出现后，基类不会按变窄的视口重新解析 Percent 列，早先按旧宽度摆好的内容
+    /// （--audit 实测：rightCol 客户区 403px 时 cardMask 仍按 420px 摆）右侧溢出可见区，
+    /// 反过来又触发横向滚动条，锁死在溢出状态。
+    /// 做法：每次布局后检测——VerticalScroll/HorizontalScroll 任一可见就把 Percent 列
+    /// 钉到当前视口宽（ClientSize.Width，客户区本就不含纵向滚动条，横向滚动条只吃高度）
+    /// 并重排一次；控件尺寸变化时（OnSizeChanged）恢复原始 Percent 定义，列宽重新随窗口伸缩。
+    /// 注意不能用 DisplayRectangle 判断滚动条去留：AutoScroll 开启时它随内容增长
+    /// （实测 client 403x451 时 disp 反而 420x531），那是可滚动区域而非视口。
+    /// 恢复用首次修正时捕获的原始列样式，不依赖 designer 里的字面量。
+    /// </summary>
+    internal class ScrollColumn : TableLayoutPanel
+    {
+        private struct SavedStyle
+        {
+            public SizeType SizeType;
+            public float Width;
+        }
+
+        private SavedStyle[]? _original;
+        private bool _syncing;   // 我们自己的重排不再触发二次修正，防递归
+
+        private SavedStyle[] CaptureOriginal()
+        {
+            var list = new SavedStyle[ColumnStyles.Count];
+            for (int i = 0; i < ColumnStyles.Count; i++)
+            {
+                list[i] = new SavedStyle { SizeType = ColumnStyles[i].SizeType, Width = ColumnStyles[i].Width };
+            }
+            return list;
+        }
+
+        /// <summary>把列宽摆到目标状态（pinToViewport=true 时全部钉到当前视口宽）；返回是否改动过。</summary>
+        private bool ApplyColumns(bool pinToViewport)
+        {
+            if (ColumnStyles.Count == 0) return false;
+            _original ??= CaptureOriginal();
+
+            int avail = ClientSize.Width;
+            bool changed = false;
+            for (int i = 0; i < ColumnStyles.Count; i++)
+            {
+                var target = pinToViewport
+                    ? new SavedStyle { SizeType = SizeType.Absolute, Width = avail }
+                    : _original[i];
+                if (ColumnStyles[i].SizeType != target.SizeType ||
+                    (target.SizeType == SizeType.Absolute && ColumnStyles[i].Width != target.Width))
+                {
+                    ColumnStyles[i].SizeType = target.SizeType;   // 先改类型再改数值：Percent 状态下 Width 是百分比
+                    ColumnStyles[i].Width = target.Width;
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            if (_syncing || !AutoScroll) return;
+
+            // 滚动条可见 → 把 Percent 列钉到当前视口宽。钉完后若内容仍超宽会在下次
+            // 布局再触发本方法，但 ApplyColumns 无改动时返回 false，不会无限循环。
+            // 只钉不恢复：滚动条自行消失（内容变矮/变窄）的场合保持绝对列宽也无害，
+            // 下次尺寸变化会恢复 Percent，列宽重新随窗口伸缩。
+            bool scrollbarShown = VerticalScroll.Visible || HorizontalScroll.Visible;
+            if (scrollbarShown && ClientSize.Width > 0 && ApplyColumns(true))
+            {
+                // 必须在当前布局过程之外重排：OnLayout 进行中直接 PerformLayout 会被
+                // 布局事务合并/忽略（实测列样式已变 Absolute:403 而子控件仍停在 420）。
+                if (IsHandleCreated)
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        _syncing = true;
+                        try
+                        {
+                            PerformLayout();
+                            // TLP 对 AutoSize 子控件按「它当前的宽度」提议测量（实测：列已钉到
+                            // Absolute:403，卡片却仍被按 420 量——GetPreferredSize 收到的 proposed 就是 420），
+                            // 于是卡片首选宽=当前宽，自我稳定在错误值上，永远不会自发缩到列宽。
+                            // 破局：把超宽的直接夹到视口宽。夹完下次布局 TLP 提议的就是新当前宽（403），
+                            // 卡片首选=提议宽=403，于是稳定在 403，横向滚动条消失（纵向滚动兜底高度）。
+                            if (Controls.Count > 0 && Controls[0].Width > ClientSize.Width)
+                            {
+                                Control c = Controls[0];
+                                // 单设 Width 会被 TLP 在下次布局按缓存的内容宽重拉回去（实测）；
+                                // GrowAndShrink 子控件认 MaximumSize，用它把上限钉到视口宽才能真正缩下来。
+                                c.MaximumSize = new Size(ClientSize.Width, 0);
+                                c.Width = ClientSize.Width;
+                                PerformLayout();
+                            }
+                        }
+                        finally { _syncing = false; }
+                    });
+                }
+                else
+                {
+                    PerformLayout();
+                }
+            }
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            // 尺寸变了 → 先恢复 Percent 定义，让基类按新宽度重新排版（滚动条去留由下次 OnLayout 判定）
+            if (!_syncing && _original != null && AutoScroll)
+            {
+                _syncing = true;
+                try
+                {
+                    ApplyColumns(false);
+                    // 解除宽度上限（变宽时卡片要能重新长回去）
+                    foreach (Control c in Controls) c.MaximumSize = Size.Empty;
+                }
+                finally { _syncing = false; }
+            }
         }
     }
 }

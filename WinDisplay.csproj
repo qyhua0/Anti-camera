@@ -7,6 +7,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>img\privacy_secure_anonymous_hide_icon.ico</ApplicationIcon>
+    <!-- 提权清单：清理系统目录/netsh 诊断需要管理员（见 app.manifest 里的说明） -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>2.0.0</Version>
     <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <FileVersion>2.0.0.0</FileVersion>

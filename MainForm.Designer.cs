@@ -73,7 +73,10 @@ namespace WinDisplay
             root.Name = "root";
             root.RowCount = 2;
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            // 状态栏行高要容得下 22px 的 StatusPill：TLP 会给 Dock=Fill 的子项再扣掉四周默认 3px 边距，
+            // 32F 经字体缩放后只剩 ~26px，流容器实际 20px，pill/链接全部纵向越界（--audit 报过 4 处）。
+            // 40F + 流容器 Margin 归零后仍有 ~4px 余量。
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
             root.Size = new Size(1180, 620);
             root.TabIndex = 0;
             // 
@@ -187,7 +190,7 @@ namespace WinDisplay
             statusBar.Padding = new Padding(16, 0, 16, 0);
             statusBar.RowCount = 1;
             statusBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            statusBar.Size = new Size(938, 26);
+            statusBar.Size = new Size(938, 34);
             statusBar.TabIndex = 2;
             // 
             // leftFlow
@@ -195,10 +198,12 @@ namespace WinDisplay
             leftFlow.Controls.Add(pillAdmin);
             leftFlow.Controls.Add(lblHint);
             leftFlow.Dock = DockStyle.Fill;
-            leftFlow.Location = new Point(19, 3);
+            leftFlow.Location = new Point(16, 0);
+            // Margin 必须归零：不归零时 TLP 按默认 3px 四周外边距摆位，Dock=Fill 也会被扣成 (宽-6, 高-6)
+            leftFlow.Margin = new Padding(0);
             leftFlow.Name = "leftFlow";
-            leftFlow.Padding = new Padding(0, 1, 0, 0);
-            leftFlow.Size = new Size(590, 20);
+            leftFlow.Padding = new Padding(0);
+            leftFlow.Size = new Size(590, 28);
             leftFlow.TabIndex = 0;
             // 
             // pillAdmin
@@ -235,10 +240,11 @@ namespace WinDisplay
             rightFlow.Controls.Add(lblVersion);
             rightFlow.Dock = DockStyle.Fill;
             rightFlow.FlowDirection = FlowDirection.RightToLeft;
-            rightFlow.Location = new Point(615, 3);
+            rightFlow.Location = new Point(615, 0);
+            rightFlow.Margin = new Padding(0);   // 同 leftFlow：Margin 归零，别让 TLP 扣掉 6px
             rightFlow.Name = "rightFlow";
-            rightFlow.Padding = new Padding(0, 4, 0, 0);
-            rightFlow.Size = new Size(304, 20);
+            rightFlow.Padding = new Padding(0, 2, 0, 0);
+            rightFlow.Size = new Size(304, 28);
             rightFlow.TabIndex = 1;
             // 
             // lnkLog

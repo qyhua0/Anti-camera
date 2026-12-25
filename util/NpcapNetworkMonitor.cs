@@ -30,18 +30,18 @@ public static class NpcapNetworkMonitor
 
     // ===== 新增字段 =====
     /// <summary>表格的数据源。抓包线程只写集合元素，不增删行，配合 <see cref="_uiUpdating"/> 避免跨线程改集合。</summary>
-    private static BindingList<ConnView> _binding;
+    private static BindingList<ConnView>? _binding;
     /// <summary>绑到 DataGridView 上的中转层，用来做当前行定位，不自己写 Binding 代码。</summary>
-    private static BindingSource _bs;
+    private static BindingSource? _bs;
     /// <summary>连接键 -> 表格行，速率靠它「同一个连接累加同一行」而不是每轮重建列表。键的拼法见 <see cref="Device_OnPacketArrival"/>。</summary>
     private static readonly Dictionary<string, ConnView> _viewIndex = new(); // key -> ConnView
     /// <summary>UI 刷新中标记（0 空闲 / 1 正在刷），用 <c>Interlocked</c> .exchange 拿，防止上一轮没刷完又开始下一轮。</summary>
     private static int _uiUpdating = 0; // 0: idle, 1: updating
 
     /// <summary>行右键菜单（看进程文件位置 / 结束进程 / 屏蔽这个 IP 等），在 <see cref="InitRowContextMenu"/> 里建。</summary>
-    private static ContextMenuStrip _rowMenu;
+    private static ContextMenuStrip? _rowMenu;
     /// <summary>右键时选中的行数据：菜单项回调拿不到行，只能先把上下文存在这里。</summary>
-    private static ConnView _ctxRow; // 右键时选中的行数据
+    private static ConnView? _ctxRow; // 右键时选中的行数据
 
 
     // ===== 工具：给 DGV 开启双缓冲（WinForms 反射）=====
@@ -64,7 +64,7 @@ public static class NpcapNetworkMonitor
     /// <returns>解析不出端口就返回 false，不抛异常（日志里脏数据很多）。</returns>
     private static bool TryParseEndpoint(string endpoint, out string ip, out int port)
     {
-        ip = null; port = 0;
+        ip = string.Empty; port = 0;
         if (string.IsNullOrWhiteSpace(endpoint)) return false;
 
         // 形如 "1.2.3.4:80" 或 "[2001:db8::1]:443"
@@ -341,10 +341,11 @@ public static class NpcapNetworkMonitor
         miKill.Click += async (s, e) =>
         {
             if (_ctxRow == null) return;
-            if (MessageBox.Show($"结束进程 {_ctxRow.ProcessName} (PID={_ctxRow.PID})？",
+            var row = _ctxRow; // 捕获到局部变量：嵌套的 Task.Run lambda 内不再依赖静态字段的可空状态
+            if (MessageBox.Show($"结束进程 {row.ProcessName} (PID={row.PID})？",
                     "确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
             {
-                await Task.Run(() => KillProcess(_ctxRow.PID));
+                await Task.Run(() => KillProcess(row.PID));
             }
         };
 
@@ -380,12 +381,12 @@ public static class NpcapNetworkMonitor
         _rowMenu.Opening += (s, e) =>
         {
             var hasRow = _ctxRow != null;
-            miOpenFolder.Enabled = hasRow && !string.IsNullOrWhiteSpace(_ctxRow.FilePath);
-            miSearchIp.Enabled = hasRow && TryParseEndpoint(_ctxRow.Remote, out _, out _);
-            miKill.Enabled = hasRow && _ctxRow.PID > 0;
+            miOpenFolder.Enabled = _ctxRow != null && !string.IsNullOrWhiteSpace(_ctxRow.FilePath);
+            miSearchIp.Enabled = _ctxRow != null && TryParseEndpoint(_ctxRow.Remote, out _, out _);
+            miKill.Enabled = _ctxRow != null && _ctxRow.PID > 0;
             miFirewall.Enabled = hasRow;
-            miFwBlockIp.Enabled = hasRow && TryParseEndpoint(_ctxRow.Remote, out _, out _);
-            miFwBlockApp.Enabled = hasRow && !string.IsNullOrWhiteSpace(_ctxRow.FilePath);
+            miFwBlockIp.Enabled = _ctxRow != null && TryParseEndpoint(_ctxRow.Remote, out _, out _);
+            miFwBlockApp.Enabled = _ctxRow != null && !string.IsNullOrWhiteSpace(_ctxRow.FilePath);
         };
 
         grid.ContextMenuStrip = _rowMenu;
@@ -421,28 +422,28 @@ public static class NpcapNetworkMonitor
         EnsureLogHeader();
 
         // 绑定 DataGridView（先空数据源）
-        _grid.InvokeIfRequired(() =>
+        dgw.InvokeIfRequired(() =>
         {
             // 只做一次性初始化
             _binding = new BindingList<ConnView>();
             _bs = new BindingSource { DataSource = _binding };
-            _grid.DataSource = _bs;
+            dgw.DataSource = _bs;
 
             // 用户可拖动列宽；禁用自动列宽，防止每次刷新改列宽
-            _grid.AutoGenerateColumns = true; // 首次由属性自动建列
-            _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
-            _grid.AllowUserToResizeColumns = true;
-            _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing; // 只锁头高，不锁列宽
-            _grid.RowHeadersVisible = false;
-            _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-            _grid.MultiSelect = false;
+            dgw.AutoGenerateColumns = true; // 首次由属性自动建列
+            dgw.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+            dgw.AllowUserToResizeColumns = true;
+            dgw.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing; // 只锁头高，不锁列宽
+            dgw.RowHeadersVisible = false;
+            dgw.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            dgw.MultiSelect = false;
 
 
            
           
 
             // 列宽只在第一次初始化时给个基础值（存在就不覆盖）
-            foreach (DataGridViewColumn col in _grid.Columns)
+            foreach (DataGridViewColumn col in dgw.Columns)
             {
                 col.AutoSizeMode = DataGridViewAutoSizeColumnMode.NotSet;
                 if (col.Width < 60) col.Width = 100;
@@ -451,20 +452,20 @@ public static class NpcapNetworkMonitor
 
 
             // 设置其他列自动填充
-            _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            dgw.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             // 指定列宽度，不自动填充
-            SetColWidth(_grid, "PID", 60);
-            SetColWidth(_grid, "Protocol", 80);
-            SetColWidth(_grid, "ProcessName", 160);
-            SetColWidth(_grid, "FilePath", 550);
+            SetColWidth(dgw, "PID", 60);
+            SetColWidth(dgw, "Protocol", 80);
+            SetColWidth(dgw, "ProcessName", 160);
+            SetColWidth(dgw, "FilePath", 550);
 
 
 
 
-            InitRowContextMenu(_grid);
+            InitRowContextMenu(dgw);
 
 
-            EnableDoubleBuffer(_grid);
+            EnableDoubleBuffer(dgw);
         });
 
 
@@ -580,15 +581,15 @@ public static class NpcapNetworkMonitor
         /// <summary>包所属进程（由本地端口反查，见 <see cref="PortToPID"/>）；查不到为 0。</summary>
         public int PID;
         /// <summary>进程名，走 <see cref="_processCache"/>，同一个 PID 只查一次。</summary>
-        public string ProcessName;
+        public string ProcessName = null!;
         /// <summary>可执行文件完整路径，取不到（系统进程/无权限）为串。</summary>
-        public string FilePath;
-        public string Protocol; // "TCP"/"UDP"
+        public string FilePath = null!;
+        public string Protocol = null!; // "TCP"/"UDP"
         /// <summary>本地地址（已统一成字符串，IPv6 不带方括号）。</summary>
-        public string LocalIP;
+        public string LocalIP = null!;
         public int LocalPort;
         /// <summary>对端地址。</summary>
-        public string RemoteIP;
+        public string RemoteIP = null!;
         public int RemotePort;
         /// <summary>累计发出字节（含包头，不是净载荷）。</summary>
         public long BytesSent;
@@ -608,17 +609,17 @@ public static class NpcapNetworkMonitor
     public class ConnView
     {
         /// <summary>列「ProcessName」：进程名。</summary>
-        public string ProcessName { get; set; }
+        public string ProcessName { get; set; } = null!;
         /// <summary>列「PID」：进程序号，为 0 表示没能把包归到某个进程。</summary>
         public int PID { get; set; }
         /// <summary>列「FilePath」：可执行文件路径，右键菜单靠它定位文件 / 屏蔽这个程序。</summary>
-        public string FilePath { get; set; }
+        public string FilePath { get; set; } = null!;
         /// <summary>列「Protocol」：TCP 或 UDP。</summary>
-        public string Protocol { get; set; }
+        public string Protocol { get; set; } = null!;
         /// <summary>列「Local」：本地 <c>ip:port</c>。</summary>
-        public string Local { get; set; }
+        public string Local { get; set; } = null!;
         /// <summary>列「Remote」：对端 <c>ip:port</c>，屏蔽 IP 与查归属都用它。</summary>
-        public string Remote { get; set; }
+        public string Remote { get; set; } = null!;
         /// <summary>列「BytesSent」：累计发送字节。</summary>
         public long BytesSent { get; set; }
         /// <summary>列「BytesRecv」：累计接收字节。</summary>
@@ -629,11 +630,11 @@ public static class NpcapNetworkMonitor
 
     // --- 字段 ---
     /// <summary>当前抓包设备；null 表示没在抓。</summary>
-    private static ICaptureDevice _device;
+    private static ICaptureDevice? _device;
     /// <summary>目标表格（由 <see cref="Start"/> 传入），刷新一律走 <c>InvokeIfRequired</c>。</summary>
-    private static DataGridView _grid;
+    private static DataGridView? _grid;
     /// <summary>线程池定时器，每 <see cref="_refreshMs"/> 调一次 <see cref="UpdateUI"/>；它在非 UI 线程上跑。</summary>
-    private static System.Threading.Timer _uiTimer;
+    private static System.Threading.Timer? _uiTimer;
     /// <summary>守 <see cref="_stats"/> 与 <see cref="_processCache"/>：抓包线程在写，刷新线程在读。</summary>
     private static readonly object _lock = new object();
     /// <summary>连接键 -> 原始账本，键的拼法见 <see cref="Device_OnPacketArrival"/>。</summary>
@@ -682,7 +683,7 @@ public static class NpcapNetworkMonitor
             }
 
             // 修复：安全地获取 rawData (byte[])
-            byte[] rawData = null;
+            byte[]? rawData = null;
             try
             {
                 // 尝试直接获取（旧版 SharpPcap）
@@ -718,7 +719,7 @@ public static class NpcapNetworkMonitor
             var srcIp = ipPacket.SourceAddress.ToString();
             var dstIp = ipPacket.DestinationAddress.ToString();
 
-            string proto = null;
+            string? proto = null;
             int srcPort = 0, dstPort = 0;
 
             var tcpPacket = packet.Extract<TcpPacket>();
@@ -862,7 +863,7 @@ public static class NpcapNetworkMonitor
             // UI 线程增量同步
             _grid.InvokeIfRequired(() =>
             {
-                if (!_running || _grid.IsDisposed) return;
+                if (!_running || _grid == null || _binding == null || _bs == null || _grid.IsDisposed) return;
 
                 _bs.SuspendBinding();
                 _grid.SuspendLayout();
