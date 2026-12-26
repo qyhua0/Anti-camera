@@ -62,6 +62,8 @@ namespace WinDisplay
             ApplyAdminPill();
             lblVersion.Text = "版本 " + AppVersion;
             _tip.SetToolTip(lnkLog, "日志目录：" + Path.GetDirectoryName(Program.LogFilePath));
+            _tip.SetToolTip(lnkSite, "访问站点 www.modelx.top");
+            _tip.SetToolTip(lnkMail, "技术支持 qyhua0@hotmail.com（点击发邮件）");
 
             Instance = this;
             InitializeTray();
@@ -177,6 +179,30 @@ namespace WinDisplay
             catch (Exception ex)
             {
                 ShowError("打开日志目录失败", ex);
+            }
+        }
+
+        /// <summary>打开项目站点。</summary>
+        private void LnkSite_LinkClicked(object? sender, LinkLabelLinkClickedEventArgs e)
+        {
+            OpenUrl("https://www.modelx.top");
+        }
+
+        /// <summary>发技术支持邮件（mailto 交给系统默认邮件客户端）。</summary>
+        private void LnkMail_LinkClicked(object? sender, LinkLabelLinkClickedEventArgs e)
+        {
+            OpenUrl("mailto:qyhua0@hotmail.com");
+        }
+
+        private void OpenUrl(string url)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                ShowError("打开链接失败", ex);
             }
         }
 

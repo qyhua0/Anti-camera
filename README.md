@@ -1,6 +1,27 @@
-# x-保护（WinDisplay）
+<p align="center">
+  <img src="img/privacy_secure_anonymous_hide_icon_128.png" width="72" alt="x-保护 logo">
+</p>
 
-一个挡屏幕隐私的小工具，主要给开放办公区、头顶有摄像头的环境用。
+<h1 align="center">x-保护（WinDisplay）</h1>
+
+<p align="center">
+  一个挡屏幕隐私的小工具，主要给开放办公区、头顶有摄像头的环境用。<br>
+  屏幕防拍摄 · 网络流量分析 · 安全功能面板 · 垃圾清理 · 文件粉碎<br>
+  <a href="https://www.modelx.top">www.modelx.top</a> · 技术支持 <a href="mailto:qyhua0@hotmail.com">qyhua0@hotmail.com</a>
+</p>
+
+## 目录
+
+- [屏幕防拍摄](#屏幕防拍摄)
+- [网络流量分析](#网络流量分析)
+- [安全功能面板](#安全功能面板)
+- [垃圾清理](#垃圾清理)
+- [文件粉碎](#文件粉碎)
+- [构建和运行](#构建和运行)
+- [更新记录](#更新记录)
+- [许可](#许可)
+
+## 简介
 
 思路很直接：摄像头能拍到什么，取决于你的屏幕在它的画面里有多清楚。所以把屏幕调暗、该盖的盖上、再不然就用高频闪烁搅浑它，让监控画面里那团东西看不清字。顺带做了网络流量分析、系统安全工具、垃圾清理和文件粉碎，都是装完机后会单独去找的那种小东西，省得东拼西凑。
 
@@ -10,18 +31,37 @@
 
 ## 五个模块
 
-**屏幕防拍摄**
+### 屏幕防拍摄
+
+<img src="doc/screen.png" width="820" alt="屏幕防拍摄">
+
 - 滑块调暗：显卡伽马打底，压不下去的部分交给全屏半透明减光遮罩，最低能到 5%（伽马 50% × 遮罩透光 10%）。多显示器各调各的，不是只管主屏。
 - 隐私挡板：自由添加、拖到指定位置、可隐藏，Del 删当前这块。
 - 高频闪烁：约 45Hz 黑白对切并轻微抖动，专门做给摄像头看的。频率得对着你的设备调，不是所有屏幕和摄像头都合适。
 
-**网络流量分析** —— 实时看连接和按进程的流量，记 CSV 日志。要先装 Npcap，并且以管理员身份运行。
+### 网络流量分析
 
-**安全功能面板** —— 汇总系统工具和第三方的 Autoruns、Process Explorer，部分要管理员权限。
+<img src="doc/net.png" width="820" alt="网络流量分析">
 
-**垃圾清理** —— 先扫后清，只删扫描列出的那几类，不整目录递归删，也跳过 junction / 符号链接（防止顺着链接删到别处去）。System Volume Information、WinSxS、hiberfil.sys 这类只给说明和官方命令，不让你勾选直接删。
+实时看连接和按进程的流量，记 CSV 日志。要先装 Npcap，并且以管理员身份运行。
 
-**文件粉碎** —— 随机数据覆写（默认 3 遍，可在 1~32 里选）→ 改名 → 真删除，绕过回收站。说实话，软件覆写不能保证数据从介质上物理消失，它只是大幅提高恢复门槛，不是保密手段。
+### 安全功能面板
+
+<img src="doc/safe.png" width="820" alt="安全功能面板">
+
+汇总系统工具和第三方的 Autoruns、Process Explorer，部分要管理员权限。
+
+### 垃圾清理
+
+<img src="doc/clean.png" width="820" alt="垃圾清理">
+
+先扫后清，只删扫描列出的那几类，不整目录递归删，也跳过 junction / 符号链接（防止顺着链接删到别处去）。System Volume Information、WinSxS、hiberfil.sys 这类只给说明和官方命令，不让你勾选直接删。
+
+### 文件粉碎
+
+<img src="doc/remove_file.png" width="820" alt="文件粉碎">
+
+随机数据覆写（默认 3 遍，可在 1~32 里选）→ 改名 → 真删除，绕过回收站。说实话，软件覆写不能保证数据从介质上物理消失，它只是大幅提高恢复门槛，不是保密手段。
 
 ## 构建和运行
 
@@ -63,3 +103,5 @@ dotnet run       # 直接跑
 ## 许可
 
 MIT，详见 LICENSE。作者 zhenhua。
+
+站点：<a href="https://www.modelx.top">www.modelx.top</a> · 技术支持：<a href="mailto:qyhua0@hotmail.com">qyhua0@hotmail.com</a>

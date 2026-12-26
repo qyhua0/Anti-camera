@@ -52,6 +52,8 @@ namespace WinDisplay
             rightFlow = new FlowLayoutPanel();
             lnkLog = new LinkLabel();
             lblVersion = new Label();
+            lnkMail = new LinkLabel();
+            lnkSite = new LinkLabel();
             root.SuspendLayout();
             sidebar.SuspendLayout();
             brand.SuspendLayout();
@@ -238,13 +240,23 @@ namespace WinDisplay
             // 
             rightFlow.Controls.Add(lnkLog);
             rightFlow.Controls.Add(lblVersion);
-            rightFlow.Dock = DockStyle.Fill;
+            rightFlow.Controls.Add(lnkMail);
+            rightFlow.Controls.Add(lnkSite);
+            // AutoSize 而不是 Dock=Fill：statusBar 第 1 列是 AutoSize 列，但 Dock=Fill 的子项
+            // 回报的首选尺寸就是它自己的旧尺寸（304），新加的站点/邮箱链接放不下会换行到第二行，
+            // 纵向越出状态条（--audit 报过 lnkSite 越界）。AutoSize 让首选宽度随内容长，列自动变宽。
+            rightFlow.AutoSize = true;
+            // 必须禁止换行：AutoSize + WrapContents 时 TLP 会带着受限宽度去测 AutoSize 列，
+            // 流式容器在受限宽度下换行后回报的首选宽度反而变小（实测只剩 lnkMail 一条的 146px），
+            // 列宽被钉死、所有链接折到第二三行纵向越界（--audit 报过）。单行流的首选宽
+            // 才是所有子项宽度之和，AutoSize 列会照此扩宽。
+            rightFlow.WrapContents = false;
             rightFlow.FlowDirection = FlowDirection.RightToLeft;
             rightFlow.Location = new Point(615, 0);
             rightFlow.Margin = new Padding(0);   // 同 leftFlow：Margin 归零，别让 TLP 扣掉 6px
             rightFlow.Name = "rightFlow";
             rightFlow.Padding = new Padding(0, 2, 0, 0);
-            rightFlow.Size = new Size(304, 28);
+            rightFlow.Size = new Size(390, 22);
             rightFlow.TabIndex = 1;
             // 
             // lnkLog
@@ -274,6 +286,36 @@ namespace WinDisplay
             lblVersion.Size = new Size(41, 18);
             lblVersion.TabIndex = 1;
             lblVersion.Text = "版本 -";
+            // 
+            // lnkMail
+            // 
+            lnkMail.ActiveLinkColor = Color.FromArgb(29, 78, 216);
+            lnkMail.AutoSize = true;
+            lnkMail.Font = new Font("Microsoft YaHei UI", 9F);
+            lnkMail.LinkColor = Color.FromArgb(29, 78, 216);
+            lnkMail.Location = new Point(120, 7);
+            lnkMail.Margin = new Padding(10, 3, 3, 0);
+            lnkMail.Name = "lnkMail";
+            lnkMail.Size = new Size(115, 17);
+            lnkMail.TabIndex = 2;
+            lnkMail.TabStop = true;
+            lnkMail.Text = "qyhua0@hotmail.com";
+            lnkMail.LinkClicked += LnkMail_LinkClicked;
+            // 
+            // lnkSite
+            // 
+            lnkSite.ActiveLinkColor = Color.FromArgb(29, 78, 216);
+            lnkSite.AutoSize = true;
+            lnkSite.Font = new Font("Microsoft YaHei UI", 9F);
+            lnkSite.LinkColor = Color.FromArgb(29, 78, 216);
+            lnkSite.Location = new Point(20, 7);
+            lnkSite.Margin = new Padding(10, 3, 3, 0);
+            lnkSite.Name = "lnkSite";
+            lnkSite.Size = new Size(90, 17);
+            lnkSite.TabIndex = 3;
+            lnkSite.TabStop = true;
+            lnkSite.Text = "www.modelx.top";
+            lnkSite.LinkClicked += LnkSite_LinkClicked;
             // 
             // MainForm
             // 
@@ -316,6 +358,8 @@ namespace WinDisplay
         private Label lblHint;
         private LinkLabel lnkLog;
         private Label lblVersion;
+        private LinkLabel lnkMail;
+        private LinkLabel lnkSite;
         private WinDisplay.Ui.NavList navModules;
         private WinDisplay.Ui.StatusPill pillAdmin;
 
